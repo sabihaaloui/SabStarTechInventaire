@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Gestion Boutique</title>
+<style>
+body{
+  font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background:#f0f2f5;
+  margin:0; padding:20px;
+  color:#2c3e50;
+}
+h1,h2{text-align:center;color:#34495e;margin-bottom:20px;}
+.container{
+  max-width:1200px;
+  margin:auto;
+  background:#fff;
+  padding:25px;
+  border-radius:10px;
+  box-shadow:0 4px 15px rgba(0,0,0,0.1);
+}
+
+/* FORM */
+form{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:15px;
+  margin-bottom:25px;
+}
+input,select,button{
+  padding:12px;
+  border-radius:6px;
+  border:1px solid #ccc;
+  font-size:14px;
+}
+input:focus,select:focus{outline:none;border-color:#2980b9;}
+button{
+  cursor:pointer;
+  border:none;
+  color:white;
+  font-weight:bold;
+  transition:0.3s;
+}
+.btn-save{background:#27ae60;}
+.btn-save:hover{background:#2ecc71;}
+.btn-print{background:#2c3e50;}
+.btn-print:hover{background:#34495e;}
+.btn-edit{background:#2980b9;}
+.btn-edit:hover{background:#3498db;}
+.btn-del{background:#e74c3c;}
+.btn-del:hover{background:#c0392b;}
+.btn-sell{background:#8e44ad;}
+.btn-sell:hover{background:#9b59b6;}
+
+/* TABLES */
+table{
+  width:100%;
+  border-collapse:collapse;
+  margin-bottom:20px;
+  font-size:14px;
+}
+th,td{
+  border:1px solid #ddd;
+  padding:10px;
+  text-align:center;
+}
+th{background:#34495e;color:#fff;}
+tr:nth-child(even){background:#f9f9f9;}
+.ok{color:green;font-weight:bold;}
+.bad{color:red;font-weight:bold;}
+tr:hover{background:#f1f1f1;}
+
+/* CATEGORY COLORS */
+.category-Femme{background:#ffe6f0;}
+.category-Homme{background:#e6f0ff;}
+.category-Chaussures{background:#f5e6d7;}
+
+/* Responsive */
+@media(max-width:900px){
+  form{grid-template-columns:1fr;}
+  table,thead,tbody,th,td,tr{display:block;}
+  th{display:none;}
+  td{display:flex;justify-content:space-between;padding:8px;}
+  td::before{content: attr(data-label); font-weight:bold;}
+}
+
+/* PRINT */
+@media print{
+  button, form{display:none;}
+}
+</style>
+</head>
+<body>
+
+<h1>🛍️ Gestion Boutique</h1>
+
+<div class="container">
+
+<!-- FORM PRODUIT -->
+<form onsubmit="event.preventDefault(); saveProduct();">
+  <input id="ref" placeholder="Référence">
+  <input id="name" placeholder="Produit">
+  <select id="category">
+    <option value="">Catégorie</option>
+    <option>Femme</option>
+    <option>Homme</option>
+    <option>Chaussures</option>
+  </select>
+  <input type="number" id="price" placeholder="Prix DT">
+  <input type="number" id="stock" placeholder="Stock">
+  <input type="number" id="displayed" placeholder="Exposé">
+  <button class="btn-save">💾 Enregistrer</button>
+  <button type="button" class="btn-print" onclick="printPage()">🖨️ Imprimer</button>
+</form>
+
+<!-- TABLE PRODUITS -->
+<h2>📦 Produits</h2>
+<table>
+<thead>
+<tr>
+<th>Ref</th><th>Produit</th><th>Catégorie</th><th>Prix</th>
+<th>Stock</th><th>Vendu</th><th>Exposé</th><th>Dispo</th><th>Actions</th>
+</tr>
+</thead>
+<tbody id="productTable"></tbody>
+</table>
+
+<!-- HISTORIQUE VENTES -->
+<h2>📜 Historique des ventes</h2>
+<button class="btn-print" onclick="printPage()">🖨️ Imprimer Historique</button>
+<table>
+<thead>
+<tr><th>Date</th><th>Réf</th><th>Produit</th><th>Prix</th></tr>
+</thead>
+<tbody id="historyTable"></tbody>
+</table>
+
+</div>
+
+<script>
+let products = JSON.parse(localStorage.getItem("products")) || [];
+let history = JSON.parse(localStorage.getItem("history")) || [];
+let editIndex = null;
+
+// DISPLAY
+function display(){
+  productTable.innerHTML = "";
+  products.forEach((p,i)=>{
+    const dispo = p.stock - p.sold - p.displayed;
+    const catClass = "category-"+p.category;
+    productTable.innerHTML += `<tr class="${catClass}">
+      <td>${p.ref}</td><td>${p.name}</td><td>${p.category} ${getIcon(p.category)}</td><td>${p.price} DT</td>
+      <td>${p.stock}</td><td>${p.sold}</td><td>${p.displayed}</td>
+      <td class="${dispo>=0?'ok':'bad'}">${dispo}</td>
+      <td>
+        <button class="btn-edit" onclick="edit(${i})">✏️</button>
+        <button class="btn-del" onclick="removeP(${i})">🗑️</button>
+        <button class="btn-sell" onclick="sell(${i})">🧾 Vendre</button>
+      </td>
+    </tr>`;
+  });
+
+  historyTable.innerHTML = history.length
+    ? history.map(h=>`<tr>
+        <td>${h.date}</td>
+        <td>${h.ref}</td>
+        <td>${h.name} ${getIcon(h.category)}</td>
+        <td>${h.price} DT</td>
+      </tr>`).join("")
+    : `<tr><td colspan="4">Aucune vente effectuée</td></tr>`;
+}
+
+// GET ICON
+function getIcon(cat){
+  if(cat==="Femme") return "👗";
+  if(cat==="Homme") return "👔";
+  if(cat==="Chaussures") return "👟";
+  return "";
+}
+
+// AJOUT / EDIT
+function saveProduct(){
+  const p = {
+    ref: ref.value,
+    name: name.value,
+    category: category.value,
+    price: +price.value,
+    stock: +stock.value,
+    sold: 0,
+    displayed: +displayed.value
+  };
+  if(!p.ref||!p.name||!p.category) return alert("Champs manquants");
+  if(p.displayed>p.stock) return alert("Erreur stock");
+  editIndex === null ? products.push(p) : products[editIndex] = p;
+  editIndex = null;
+  localStorage.setItem("products",JSON.stringify(products));
+  clearForm(); display();
+}
+
+// EDIT
+function edit(i){
+  const p = products[i];
+  ref.value=p.ref; name.value=p.name; category.value=p.category;
+  price.value=p.price; stock.value=p.stock; displayed.value=p.displayed;
+  editIndex = i;
+}
+
+// SUPPRIMER
+function removeP(i){
+  if(confirm("Supprimer ?")){
+    products.splice(i,1);
+    localStorage.setItem("products",JSON.stringify(products));
+    display();
+  }
+}
+
+// VENTE
+function sell(i){
+  const p = products[i];
+  if(p.stock-p.sold-p.displayed<=0) return alert("Stock insuffisant");
+  p.sold++;
+  history.push({ ref:p.ref, name:p.name, price:p.price, category:p.category, date:new Date().toLocaleString() });
+  localStorage.setItem("products",JSON.stringify(products));
+  localStorage.setItem("history",JSON.stringify(history));
+  display();
+}
+
+// CLEAR FORM
+function clearForm(){document.querySelectorAll("input").forEach(i=>i.value=""); category.value="";}
+
+// IMPRIMER
+function printPage(){window.print();}
+
+// ELEMENTS
+const ref=document.getElementById("ref");
+const name=document.getElementById("name");
+const category=document.getElementById("category");
+const price=document.getElementById("price");
+const stock=document.getElementById("stock");
+const displayed=document.getElementById("displayed");
+const productTable=document.getElementById("productTable");
+const historyTable=document.getElementById("historyTable");
+
+display();
+</script>
+
+</body>
+</html>
